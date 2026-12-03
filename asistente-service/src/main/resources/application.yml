@@ -1,0 +1,16 @@
+server:
+  port: 8083
+spring:
+  application:
+    name: asistente-service
+
+# URLs de los otros microservicios
+servicios:
+  academico: ${ACADEMICO_URL:http://localhost:8081}
+  recintos: ${RECINTOS_URL:http://localhost:8082}
+
+# Si defines ANTHROPIC_API_KEY el asistente usa Claude (IA generativa).
+# Si no, responde en "modo local" con reglas sobre los datos reales de la institucion.
+anthropic:
+  api-key: ${ANTHROPIC_API_KEY:}
+  model: ${ANTHROPIC_MODEL:claude-sonnet-5-5}

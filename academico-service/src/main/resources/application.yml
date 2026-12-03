@@ -1,0 +1,9 @@
+server:
+  port: 8081
+spring:
+  application:
+    name: academico-service
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/colegio_academico?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=America/Santo_Domingo
+    username: ${DB_USER:root}
+    password: ${DB_PASSWORD:colegio123}

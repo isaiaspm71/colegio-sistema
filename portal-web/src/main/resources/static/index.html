@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colegio San Ramón Nonato · Portal</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --azul:#1f4e8c; --azul2:#2f6fc0; --gris:#f3f5f9; --borde:#d9dee8; --txt:#1b2230; --ok:#1d8a4e; --err:#c0392b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--gris); color:var(--txt); }
+  header { background:var(--azul); color:#fff; padding:14px 24px; display:flex; align-items:center; justify-content:space-between; }
+  header h1 { margin:0; font-size:20px; }
+  header small { opacity:.85; }
+  nav { background:#fff; border-bottom:1px solid var(--borde); display:flex; gap:4px; padding:0 16px; flex-wrap:wrap; }
+  nav button { background:none; border:none; padding:14px 16px; font-size:15px; cursor:pointer; color:#4a5468; border-bottom:3px solid transparent; }
+  nav button.activa { color:var(--azul); border-bottom-color:var(--azul); font-weight:600; }
+  main { max-width:1100px; margin:20px auto; padding:0 16px; }
+  section { display:none; }
+  section.visible { display:block; }
+  .card { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:16px; margin-bottom:16px; }
+  h2 { margin:0 0 12px; font-size:18px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--borde); }
+  th { background:#eef2f9; }
+  form { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; align-items:end; }
+  label { font-size:12px; color:#4a5468; display:flex; flex-direction:column; gap:4px; }
+  input, select, textarea { padding:8px; border:1px solid var(--borde); border-radius:6px; font-size:14px; font-family:inherit; }
+  textarea { resize:vertical; }
+  button.btn { background:var(--azul2); color:#fff; border:none; padding:9px 14px; border-radius:6px; cursor:pointer; font-size:14px; }
+  button.btn:hover { background:var(--azul); }
+  button.sec { background:#e6ebf4; color:var(--txt); }
+  button.peligro { background:var(--err); }
+  .mini { padding:4px 9px; font-size:12px; }
+  #msg { position:fixed; right:16px; bottom:16px; padding:12px 16px; border-radius:8px; color:#fff; display:none; max-width:360px; z-index:2000; }
+  .anuncio { border-left:4px solid var(--azul2); padding:8px 12px; margin-bottom:10px; background:#f8faff; border-radius:0 6px 6px 0; }
+  .anuncio small { color:#6b7690; }
+  #mapaCanvas { height:420px; border-radius:10px; border:1px solid var(--borde); }
+  .fila { display:flex; gap:10px; flex-wrap:wrap; align-items:end; margin-bottom:12px; }
+  #chat { height:340px; overflow-y:auto; background:#fafbfe; border:1px solid var(--borde); border-radius:8px; padding:12px; margin-bottom:10px; }
+  .burbuja { max-width:80%; padding:9px 12px; border-radius:12px; margin-bottom:10px; white-space:pre-wrap; line-height:1.4; font-size:14px; }
+  .yo { background:var(--azul2); color:#fff; margin-left:auto; border-bottom-right-radius:2px; }
+  .bot { background:#e9eef8; border-bottom-left-radius:2px; }
+  .bot small { display:block; margin-top:6px; color:#6b7690; font-size:11px; }
+  .badge { display:inline-block; padding:2px 9px; border-radius:20px; font-size:12px; background:#e6ebf4; }
+  .sugerencias button { margin:0 6px 6px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏫 Colegio San Ramón Nonato · Sistema de Gestión Escolar</h1>
+  <small>Spring Boot · Microservicios · MySQL (Stored Procedures)</small>
+</header>
+
+<nav id="tabs">
+  <button data-tab="estudiantes" class="activa">👩‍🎓 Estudiantes</button>
+  <button data-tab="notas">📝 Notas</button>
+  <button data-tab="anuncios">📢 Anuncios</button>
+  <button data-tab="mapa">🗺️ Mapa de recintos</button>
+  <button data-tab="asistente">🤖 Asistente IA</button>
+</nav>
+
+<main>
+  <!-- ============ ESTUDIANTES ============ -->
+  <section id="estudiantes" class="visible">
+    <div class="card">
+      <h2 id="tituloFormEst">Nuevo estudiante</h2>
+      <form id="formEst">
+        <label>Matrícula<input name="matricula" required placeholder="2025-0006"></label>
+        <label>Nombre<input name="nombre" required></label>
+        <label>Apellido<input name="apellido" required></label>
+        <label>Email<input name="email" type="email"></label>
+        <label>Grado<select name="grado"><option>1ro</option><option>2do</option><option>3ro</option><option>4to</option><option>5to</option><option>6to</option></select></label>
+        <label>Sección<select name="seccion"><option>A</option><option>B</option><option>C</option></select></label>
+        <label>Recinto<select name="recintoId" id="selRecintoEst"></select></label>
+        <div><button class="btn" type="submit" id="btnGuardarEst">Guardar</button>
+             <button class="btn sec" type="button" id="btnCancelarEst" style="display:none">Cancelar</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Listado de estudiantes</h2>
+      <table><thead><tr><th>Matrícula</th><th>Nombre</th><th>Email</th><th>Grado</th><th>Recinto</th><th></th></tr></thead>
+        <tbody id="tbEst"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ============ NOTAS ============ -->
+  <section id="notas">
+    <div class="card">
+      <h2>Calificaciones por estudiante</h2>
+      <div class="fila">
+        <label>Estudiante<select id="selEstNotas"></select></label>
+        <span>Promedio: <strong id="promedio">-</strong></span>
+      </div>
+      <form id="formNota">
+        <label>Materia<select name="materiaId" id="selMateria"></select></label>
+        <label>Periodo<select name="periodo"><option>P1</option><option>P2</option><option>P3</option><option>P4</option></select></label>
+        <label>Calificación (0-100)<input name="calificacion" type="number" min="0" max="100" step="0.01" required></label>
+        <div><button class="btn" type="submit">Agregar nota</button></div>
+      </form>
+    </div>
+    <div class="card">
+      <table><thead><tr><th>Periodo</th><th>Materia</th><th>Calificación</th><th></th></tr></thead>
+        <tbody id="tbNotas"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ============ ANUNCIOS ============ -->
+  <section id="anuncios">
+    <div class="card">
+      <h2>Publicar anuncio</h2>
+      <form id="formAnuncio">
+        <label>Título<input name="titulo" required></label>
+        <label>Dirigido a<select name="gradoDestino"><option value="">Todos</option><option>1ro</option><option>2do</option><option>3ro</option><option>4to</option><option>5to</option><option>6to</option></select></label>
+        <label style="grid-column:1/-1">Contenido<textarea name="contenido" rows="3" required></textarea></label>
+        <div><button class="btn" type="submit">Publicar</button></div>
+      </form>
+    </div>
+    <div class="card"><h2>Anuncios</h2><div id="listaAnuncios"></div></div>
+  </section>
+
+  <!-- ============ MAPA ============ -->
+  <section id="mapa">
+    <div class="card">
+      <h2>Ubicación de recintos y aulas (API de geolocalización)</h2>
+      <div class="fila">
+        <label>Buscar aula<select id="selAula"><option value="">— seleccionar —</option></select></label>
+        <button class="btn" id="btnCerca" type="button">📍 Recintos cerca de mí</button>
+        <button class="btn sec" id="btnTodos" type="button">Ver todos</button>
+      </div>
+      <div id="infoGeo" style="margin-bottom:10px;font-size:14px"></div>
+      <div id="mapaCanvas"></div>
+    </div>
+  </section>
+
+  <!-- ============ ASISTENTE ============ -->
+  <section id="asistente">
+    <div class="card">
+      <h2>Asistente de información institucional <span class="badge" id="modoIA">…</span></h2>
+      <div class="fila">
+        <label>Mi matrícula (opcional, para consultar mis notas)<input id="matriculaIA" placeholder="2025-0001"></label>
+      </div>
+      <div id="chat"><div class="burbuja bot">¡Hola! Soy el asistente del Colegio San Ramón Nonato. Pregúntame por procesos, notas, anuncios o ubicación de los recintos.</div></div>
+      <form id="formIA" style="grid-template-columns:1fr auto">
+        <input id="preguntaIA" placeholder="Escribe tu pregunta…" autocomplete="off" required>
+        <button class="btn" type="submit" id="btnIA">Enviar</button>
+      </form>
+      <div class="sugerencias" style="margin-top:10px">
+        <button class="btn sec mini" data-q="¿Cómo solicito mi récord de notas?">¿Cómo solicito mi récord de notas?</button>
+        <button class="btn sec mini" data-q="¿Qué documentos necesito para inscribirme?">¿Qué necesito para inscribirme?</button>
+        <button class="btn sec mini" data-q="¿Cuáles son mis notas?">¿Cuáles son mis notas?</button>
+        <button class="btn sec mini" data-q="¿Qué anuncios hay?">¿Qué anuncios hay?</button>
+        <button class="btn sec mini" data-q="¿Dónde queda el recinto de Santiago?">¿Dónde queda el recinto de Santiago?</button>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="msg"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const H = location.hostname || 'localhost';
+const ACAD = `http://${H}:8081/api`, REC = `http://${H}:8082/api`, IA = `http://${H}:8083/api`;
+
+// ---------- utilidades ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function req(url, method = 'GET', body) {
+  const r = await fetch(url, { method, headers: {'Content-Type':'application/json'}, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((data && data.error) || ('Error ' + r.status));
+  return data;
+}
+function aviso(texto, ok = true) {
+  const m = $('#msg'); m.textContent = texto; m.style.background = ok ? 'var(--ok)' : 'var(--err)'; m.style.display = 'block';
+  clearTimeout(aviso.t); aviso.t = setTimeout(() => m.style.display = 'none', 3500);
+}
+async function seguro(fn) { try { await fn(); } catch (e) { aviso(e.message, false); } }
+function opciones(sel, filas, valor, texto, vacio) {
+  sel.innerHTML = (vacio ? `<option value="">${vacio}</option>` : '') + filas.map(f => `<option value="${esc(f[valor])}">${esc(typeof texto === 'function' ? texto(f) : f[texto])}</option>`).join('');
+}
+
+// ---------- pestañas ----------
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('activa', x === b));
+  document.querySelectorAll('main section').forEach(s => s.classList.toggle('visible', s.id === b.dataset.tab));
+  ({ estudiantes: cargarEstudiantes, notas: iniciarNotas, anuncios: cargarAnuncios, mapa: iniciarMapa, asistente: iniciarIA })[b.dataset.tab]();
+});
+
+// ================= ESTUDIANTES =================
+let recintos = [], estudiantes = [], editandoId = null;
+async function cargarEstudiantes() {
+  await seguro(async () => {
+    recintos = await req(REC + '/recintos');
+    opciones($('#selRecintoEst'), recintos, 'id', 'nombre');
+    estudiantes = await req(ACAD + '/estudiantes');
+    const nom = id => (recintos.find(r => r.id === id) || {}).nombre || '-';
+    $('#tbEst').innerHTML = estudiantes.map(e => `<tr>
+      <td>${esc(e.matricula)}</td><td>${esc(e.nombre)} ${esc(e.apellido)}</td><td>${esc(e.email)}</td>
+      <td>${esc(e.grado)} ${esc(e.seccion)}</td><td>${esc(nom(e.recintoId))}</td>
+      <td><button class="btn sec mini" onclick="editarEst(${e.id})">Editar</button>
+          <button class="btn peligro mini" onclick="borrarEst(${e.id})">Eliminar</button></td></tr>`).join('');
+  });
+}
+$('#formEst').onsubmit = e => { e.preventDefault(); seguro(async () => {
+  const f = Object.fromEntries(new FormData(e.target));
+  f.recintoId = f.recintoId ? Number(f.recintoId) : null;
+  if (editandoId) { await req(`${ACAD}/estudiantes/${editandoId}`, 'PUT', f); aviso('Estudiante actualizado'); }
+  else { await req(ACAD + '/estudiantes', 'POST', f); aviso('Estudiante creado'); }
+  cancelarEdicion(); cargarEstudiantes();
+}); };
+function editarEst(id) {
+  const e = estudiantes.find(x => x.id === id); editandoId = id;
+  const f = $('#formEst');
+  ['matricula','nombre','apellido','email','grado','seccion'].forEach(k => f.elements[k].value = e[k] ?? '');
+  f.elements.recintoId.value = e.recintoId ?? '';
+  $('#tituloFormEst').textContent = 'Editar estudiante'; $('#btnCancelarEst').style.display = '';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function cancelarEdicion() { editandoId = null; $('#formEst').reset(); $('#tituloFormEst').textContent = 'Nuevo estudiante'; $('#btnCancelarEst').style.display = 'none'; }
+$('#btnCancelarEst').onclick = cancelarEdicion;
+function borrarEst(id) { if (confirm('¿Eliminar este estudiante?')) seguro(async () => { await req(`${ACAD}/estudiantes/${id}`, 'DELETE'); aviso('Estudiante eliminado'); cargarEstudiantes(); }); }
+
+// ================= NOTAS =================
+async function iniciarNotas() {
+  await seguro(async () => {
+    const ests = await req(ACAD + '/estudiantes');
+    opciones($('#selEstNotas'), ests, 'id', e => `${e.matricula} · ${e.nombre} ${e.apellido}`);
+    opciones($('#selMateria'), await req(ACAD + '/materias'), 'id', 'nombre');
+    cargarNotas();
+  });
+}
+async function cargarNotas() {
+  const id = $('#selEstNotas').value; if (!id) return;
+  await seguro(async () => {
+    const notas = await req(`${ACAD}/notas/estudiante/${id}`);
+    $('#tbNotas').innerHTML = notas.map(n => `<tr><td>${esc(n.periodo)}</td><td>${esc(n.materia)}</td><td>${esc(n.calificacion)}</td>
+      <td><button class="btn sec mini" onclick="editarNota(${n.id},'${esc(n.periodo)}',${n.calificacion})">Editar</button>
+          <button class="btn peligro mini" onclick="borrarNota(${n.id})">Eliminar</button></td></tr>`).join('');
+    const p = await req(`${ACAD}/notas/estudiante/${id}/promedio`);
+    $('#promedio').textContent = p.total ? p.promedio : '-';
+  });
+}
+$('#selEstNotas').onchange = cargarNotas;
+$('#formNota').onsubmit = e => { e.preventDefault(); seguro(async () => {
+  const f = Object.fromEntries(new FormData(e.target));
+  await req(ACAD + '/notas', 'POST', { estudianteId: Number($('#selEstNotas').value), materiaId: Number(f.materiaId), periodo: f.periodo, calificacion: Number(f.calificacion) });
+  aviso('Nota agregada'); e.target.reset(); cargarNotas();
+}); };
+function editarNota(id, periodo, actual) {
+  const v = prompt('Nueva calificación (0-100):', actual); if (v === null) return;
+  seguro(async () => { await req(`${ACAD}/notas/${id}`, 'PUT', { periodo, calificacion: Number(v) }); aviso('Nota actualizada'); cargarNotas(); });
+}
+function borrarNota(id) { if (confirm('¿Eliminar esta nota?')) seguro(async () => { await req(`${ACAD}/notas/${id}`, 'DELETE'); aviso('Nota eliminada'); cargarNotas(); }); }
+
+// ================= ANUNCIOS =================
+async function cargarAnuncios() {
+  await seguro(async () => {
+    const as = await req(ACAD + '/anuncios');
+    $('#listaAnuncios').innerHTML = as.map(a => `<div class="anuncio"><strong>${esc(a.titulo)}</strong>
+      <small> · ${esc(String(a.fecha).replace('T',' ').slice(0,16))} · ${a.gradoDestino ? 'Para ' + esc(a.gradoDestino) : 'Para todos'}</small>
+      <div>${esc(a.contenido)}</div>
+      <button class="btn peligro mini" style="margin-top:6px" onclick="borrarAnuncio(${a.id})">Eliminar</button></div>`).join('') || '<em>Sin anuncios</em>';
+  });
+}
+$('#formAnuncio').onsubmit = e => { e.preventDefault(); seguro(async () => {
+  await req(ACAD + '/anuncios', 'POST', Object.fromEntries(new FormData(e.target)));
+  aviso('Anuncio publicado'); e.target.reset(); cargarAnuncios();
+}); };
+function borrarAnuncio(id) { if (confirm('¿Eliminar anuncio?')) seguro(async () => { await req(`${ACAD}/anuncios/${id}`, 'DELETE'); cargarAnuncios(); }); }
+
+// ================= MAPA (Leaflet + OpenStreetMap + API de geolocalizacion) =================
+let mapa = null, capa = null;
+async function iniciarMapa() {
+  await seguro(async () => {
+    if (!mapa) {
+      mapa = L.map('mapaCanvas').setView([18.9, -70.3], 8);
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(mapa);
+      capa = L.layerGroup().addTo(mapa);
+    }
+    setTimeout(() => mapa.invalidateSize(), 150);
+    const aulas = await req(REC + '/aulas');
+    opciones($('#selAula'), aulas, 'id', a => `${a.recinto} · ${a.codigo} · ${a.nombre}`, '— seleccionar —');
+    mostrarRecintos(await req(REC + '/recintos'));
+  });
+}
+function mostrarRecintos(lista, usuario) {
+  capa.clearLayers();
+  lista.forEach(r => L.marker([r.latitud, r.longitud]).addTo(capa).bindPopup(
+    `<strong>${esc(r.nombre)}</strong><br>${esc(r.direccion || '')}<br>📞 ${esc(r.telefono || '')}` + (r.distanciaKm != null ? `<br><b>${r.distanciaKm} km</b> de ti` : '')));
+  const pts = lista.map(r => [r.latitud, r.longitud]); if (usuario) pts.push(usuario);
+  if (pts.length) mapa.fitBounds(pts, { padding: [40, 40], maxZoom: 12 });
+}
+$('#selAula').onchange = e => { if (!e.target.value) return; seguro(async () => {
+  const a = await req(`${REC}/geo/aulas/${e.target.value}`);
+  $('#infoGeo').innerHTML = `📌 <b>${esc(a.codigo)} · ${esc(a.nombre)}</b> — ${esc(a.recinto)} (${esc(a.ciudad)}), ${esc(a.edificio)}, piso ${esc(a.piso)}, capacidad ${esc(a.capacidad)}.
+    <a href="${esc(a.mapaUrl)}" target="_blank" rel="noopener">Abrir en OpenStreetMap</a>`;
+  L.marker([a.latitud, a.longitud]).addTo(capa).bindPopup(`<b>${esc(a.codigo)}</b><br>${esc(a.nombre)}`).openPopup();
+  mapa.flyTo([a.latitud, a.longitud], 17);
+}); };
+$('#btnCerca').onclick = () => {
+  if (!navigator.geolocation) return aviso('Tu navegador no soporta geolocalización', false);
+  navigator.geolocation.getCurrentPosition(pos => seguro(async () => {
+    const { latitude: lat, longitude: lng } = pos.coords;
+    const cerca = await req(`${REC}/geo/cercanos?lat=${lat}&lng=${lng}&radioKm=5000`);
+    mostrarRecintos(cerca, [lat, lng]);
+    L.circleMarker([lat, lng], { radius: 8, color: '#c0392b' }).addTo(capa).bindPopup('Tu ubicación');
+    $('#infoGeo').innerHTML = cerca.length ? `Recinto más cercano: <b>${esc(cerca[0].nombre)}</b> a ${cerca[0].distanciaKm} km.` : 'No hay recintos en el radio.';
+  }), () => aviso('No se pudo obtener tu ubicación (permiso denegado)', false));
+};
+$('#btnTodos').onclick = () => seguro(async () => { $('#infoGeo').textContent = ''; mostrarRecintos(await req(REC + '/recintos')); });
+
+// ================= ASISTENTE IA =================
+async function iniciarIA() {
+  try { const e = await req(IA + '/asistente/estado'); $('#modoIA').textContent = e.modo === 'claude' ? '🟢 IA generativa (Claude)' : '🟡 modo local (sin API key)'; }
+  catch { $('#modoIA').textContent = '🔴 servicio no disponible'; }
+}
+function burbuja(texto, clase, pie) {
+  const d = document.createElement('div'); d.className = 'burbuja ' + clase; d.textContent = texto;
+  if (pie) { const s = document.createElement('small'); s.textContent = pie; d.appendChild(s); }
+  $('#chat').appendChild(d); $('#chat').scrollTop = $('#chat').scrollHeight; return d;
+}
+async function preguntarIA(texto) {
+  burbuja(texto, 'yo'); const espera = burbuja('Pensando…', 'bot'); $('#btnIA').disabled = true;
+  try {
+    const r = await req(IA + '/asistente/preguntar', 'POST', { pregunta: texto, matricula: $('#matriculaIA').value.trim() });
+    espera.remove(); burbuja(r.respuesta, 'bot', 'Modo: ' + r.modo);
+  } catch (e) { espera.remove(); burbuja('No pude responder: ' + e.message, 'bot'); }
+  $('#btnIA').disabled = false;
+}
+$('#formIA').onsubmit = e => { e.preventDefault(); const t = $('#preguntaIA').value.trim(); if (t) { $('#preguntaIA').value = ''; preguntarIA(t); } };
+document.querySelectorAll('.sugerencias button').forEach(b => b.onclick = () => preguntarIA(b.dataset.q));
+
+cargarEstudiantes();
+</script>
+</body>
+</html>
